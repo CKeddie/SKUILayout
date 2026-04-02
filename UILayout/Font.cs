@@ -1,9 +1,6 @@
-﻿using System.Text;
-using System;
-
-namespace UILayout
+﻿namespace UILayout
 {
-    public partial class UIFont
-    {
-    }
+	public partial class UIFont
+	{
+	}
 }
