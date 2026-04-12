@@ -15,19 +15,19 @@ namespace UILayout
 		RectF cursorRect;
 		float blinkSecs = 0;
 		int maxSize;
-		bool haveFocus = false;
 
 		public TextBox(int maxSize)
 		{
 			this.maxSize = maxSize;
 
 			TextFont = Layout.Current.DefaultFont;
-			TextColor = Layout.Current.DefaultForegroundColor;
+			FillColor = Layout.Current.DefaultForegroundColor;
+			FitTextToParent = true;
 		}
 
 		public string GetText()
 		{
-			return new string(CollectionsMarshal.AsSpan<char>(text));
+			return Text = new string(text.ToArray());
 		}
 
 		public void SetText(string text)
@@ -58,15 +58,15 @@ namespace UILayout
 			return CollectionsMarshal.AsSpan<char>(text);
 		}
 
-		public void Focus()
+		public override void Focus()
 		{
-			haveFocus = true;
+			base.Focus();
 			blinkSecs = 0;
 		}
 
 		protected override void GetContentSize(out float width, out float height)
 		{
-			TextFont.MeasureString(CollectionsMarshal.AsSpan<char>(text).Slice(startDrawChar, endDrawChar - startDrawChar), out width, out height);
+			TextFont.MeasureString(GetText(), 1.0f, out width, out height);
 
 			width = 0;
 			height = TextFont.TextHeight;
@@ -81,11 +81,11 @@ namespace UILayout
 
 		float GetVisibleTextWidth()
 		{
-			float width;
-			float height;
+			if(startDrawChar >= endDrawChar)
+				return 0f;
 
-			TextFont.MeasureString(CollectionsMarshal.AsSpan<char>(text).Slice(startDrawChar, endDrawChar - startDrawChar), out width, out height);
-
+			var visibleSpan = CollectionsMarshal.AsSpan(text).Slice(startDrawChar, endDrawChar - startDrawChar);
+			TextFont.MeasureString(visibleSpan, 1.0f, out float width, out _);
 			return width;
 		}
 
@@ -110,66 +110,49 @@ namespace UILayout
 			UpdateCursor();
 		}
 
+
 		void UpdateCursor()
 		{
-			if(InsertPosition < startDrawChar)
-			{
-				startDrawChar = Math.Max(InsertPosition - 5, 0);
-			}
+			startDrawChar = InsertPosition;
 
-			if(InsertPosition > endDrawChar)
+			while(startDrawChar > 0)
 			{
-				endDrawChar = Math.Min(endDrawChar + 5, text.Count);
-			}
+				startDrawChar--;
 
-			while(GetVisibleTextWidth() >= ContentBounds.Width)
-			{
-				if(endDrawChar > InsertPosition)
-				{
-					endDrawChar--;
-				}
-				else
+				var candidate = CollectionsMarshal.AsSpan(text).Slice(startDrawChar, InsertPosition - startDrawChar);
+				TextFont.MeasureString(candidate, 1.0f, out float w, out _);
+
+				if(w >= ContentBounds.Width)
 				{
 					startDrawChar++;
-				}
-			}
-
-			while(GetVisibleTextWidth() < ContentBounds.Width)
-			{
-				if(endDrawChar < (text.Count - 1))
-				{
-					endDrawChar++;
-
-					if(GetVisibleTextWidth() >= ContentBounds.Width)
-					{
-						endDrawChar--;
-
-						break;
-					}
-				}
-				else if(startDrawChar > 0)
-				{
-					startDrawChar--;
-
-					if(GetVisibleTextWidth() >= ContentBounds.Width)
-					{
-						startDrawChar++;
-
-						break;
-					}
-				}
-				else
-				{
 					break;
 				}
 			}
 
-			float width;
-			float height;
+			endDrawChar = InsertPosition;
 
-			TextFont.MeasureString(CollectionsMarshal.AsSpan<char>(text).Slice(startDrawChar, InsertPosition - startDrawChar), out width, out height);
+			while(endDrawChar < text.Count)
+			{
+				endDrawChar++;
 
-			cursorRect.X = ContentBounds.X + width + 1;
+				var candidate = CollectionsMarshal.AsSpan(text).Slice(startDrawChar, endDrawChar - startDrawChar);
+				TextFont.MeasureString(candidate, FontSize, out float w, out _);
+
+				if(w >= ContentBounds.Width)
+				{
+					endDrawChar--;
+					break;
+				}
+			}
+
+			float cursorX = 0;
+			if(InsertPosition > startDrawChar)
+			{
+				var beforeCursor = CollectionsMarshal.AsSpan(text).Slice(startDrawChar, InsertPosition - startDrawChar);
+				TextFont.MeasureString(beforeCursor, 1.0f, out cursorX, out _);
+			}
+
+			cursorRect.X = ContentBounds.X + cursorX + 1;
 			cursorRect.Y = ContentBounds.Y + 2;
 			cursorRect.Width = Math.Max(1, TextFont.TextHeight / 12.0f);
 			cursorRect.Height = ContentBounds.Height - 4;
@@ -187,7 +170,7 @@ namespace UILayout
 
 			do
 			{
-				TextFont.MeasureString(CollectionsMarshal.AsSpan<char>(text).Slice(startDrawChar, InsertPosition - startDrawChar), out width, out height);
+				TextFont.MeasureString(GetText(), 1.0f, out width, out height);
 
 				if(width > relativeX)
 				{
@@ -205,7 +188,7 @@ namespace UILayout
 
 		public override bool HandleTextInput(char c)
 		{
-			if(!haveFocus)
+			if(!IsFocused)
 				return false;
 
 			blinkSecs = 0;
@@ -223,7 +206,7 @@ namespace UILayout
 
 		public override void HandleInput(InputManager inputManager)
 		{
-			if(!haveFocus)
+			if(!IsFocused)
 			{
 				base.HandleInput(inputManager);
 
@@ -260,7 +243,7 @@ namespace UILayout
 				if(EnterAction != null)
 					EnterAction();
 
-				haveFocus = false;
+				Unfocus();
 			}
 		}
 
@@ -280,18 +263,43 @@ namespace UILayout
 
 		protected override void DrawContents()
 		{
-			base.DrawContents();
 
-			Layout.Current.GraphicsContext.DrawText(CollectionsMarshal.AsSpan<char>(text).Slice(startDrawChar, endDrawChar - startDrawChar), TextFont, ContentBounds.X, ContentBounds.Y, TextColor);
+			var visibleSpan = CollectionsMarshal.AsSpan(text).Slice(startDrawChar, endDrawChar - startDrawChar);
+			float sizePx = RenderScale(FontSize);
+			TextFont.MeasureString(visibleSpan, sizePx, out float textW, out float textH);
 
-			if(haveFocus)
+			if(FitTextToParent && textW > 0 && textH > 0
+				&& ContentBounds.Width > 0 && ContentBounds.Height > 0)
+			{
+				float scaleX = ContentBounds.Width  / textW;
+				float scaleY = ContentBounds.Height / textH;
+				sizePx *= Math.Min(scaleX, scaleY);
+				TextFont.MeasureString(visibleSpan, sizePx, out textW, out textH);
+			}
+
+
+			Layout.Current.GraphicsContext.DrawRect(ContentBounds, UIColor.White);
+
+			Layout.Current.GraphicsContext.DrawText(visibleSpan.ToString(), TextFont, ContentBounds.X, ContentBounds.Y, new TextParams
+			{
+				FillColor = FillColor,
+				StrokeColor = StrokeColor,
+				StrokeThickness = StrokeThickness,
+				ContentBounds = new RectF(contentBounds.X, contentBounds.Y, textW, textH),
+				LayoutBounds = LayoutBounds,
+				TextSize = sizePx
+			});
+
+			if(IsFocused)
 			{
 				blinkSecs += Layout.Current.SecondsElapsed;
 
 				int blink = (int)(blinkSecs * 2);
 
 				if((blink % 2) == 0)
-					Layout.Current.GraphicsContext.DrawRectangle(cursorRect, TextColor);
+				{
+					Layout.Current.GraphicsContext.DrawRectangle(cursorRect, FillColor);
+				}
 			}
 		}
 	}

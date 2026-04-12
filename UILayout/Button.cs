@@ -2,6 +2,9 @@
 
 namespace UILayout
 {
+	[AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
+	public class IgnoreField : Attribute { }
+
 	public class Button : UIElementWrapper
 	{
 		public Action PressAction { get; set; }
@@ -10,9 +13,10 @@ namespace UILayout
 		public bool IsToggleButton { get; set; }
 		public bool IsPressed { get; private set; }
 
-		UIElement pressedElement;
-		UIElement unpressedElement;
+		private UIElement pressedElement;
+		private UIElement unpressedElement;
 
+		[IgnoreField]
 		public UIElement PressedElement
 		{
 			get => pressedElement;
@@ -29,6 +33,7 @@ namespace UILayout
 			}
 		}
 
+		[IgnoreField]
 		public UIElement UnpressedElement
 		{
 			get => unpressedElement;

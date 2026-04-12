@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace UILayout
@@ -19,6 +20,42 @@ namespace UILayout
 		Center,
 		Stretch,
 		Absolute
+	}
+
+	public enum VTextAlignment
+	{
+		Top,
+		Center,
+		Bottom,
+	}
+
+	public enum HTextAlignment
+	{
+		Left,
+		Center,
+		Right,
+	}
+
+	public static class Alignment
+	{
+		private static Dictionary<VTextAlignment, float> verticalOrigins = new()
+		{
+			{ VTextAlignment.Top, 0.0f },
+			{ VTextAlignment.Center, 0.5f },
+			{ VTextAlignment.Bottom, 1.0f },
+		};
+
+		private static Dictionary<HTextAlignment, float> horizontalOrigins = new()
+		{
+			{ HTextAlignment.Left, 0.0f },
+			{ HTextAlignment.Center, 0.5f },
+			{ HTextAlignment.Right, 1.0f },
+		};
+
+		public static Vector2 GetOrigin(VTextAlignment vAlign, HTextAlignment hAlign)
+		{
+			return new Vector2(verticalOrigins[vAlign], horizontalOrigins[hAlign]);
+		}
 	}
 
 	public struct LayoutPadding
@@ -78,8 +115,9 @@ namespace UILayout
 		internal RectF layoutBounds;
 		internal RectF contentBounds;
 
-		public Guid ID { get; } = new Guid();
+		public Guid ID { get; } = Guid.NewGuid();
 		public string Name { get; set; } = string.Empty;
+		public string Tag { get; set; } = string.Empty;
 		public bool Visible { get; set; } = true;
 		public UIColor BackgroundColor { get; set; }
 		public LayoutPadding Margin { get; set; }
@@ -97,6 +135,14 @@ namespace UILayout
 		public Vector2 TouchCaptureStartPosition { get; private set; }
 		public int CapturedTouchID { get; private set; }
 		public DragDropHandler DragDropHandler { get; set; }
+
+		public bool IsFocused
+		{
+			get
+			{
+				return Layout.Current.FocusedElement == this;
+			}
+		}
 
 		float lastDragY = 0;
 		float totDrag = 0;
@@ -424,6 +470,80 @@ namespace UILayout
 		protected virtual void DrawContents()
 		{
 
+		}
+
+		public virtual void Focus()
+		{
+			Layout.Current.FocusedElement = this;
+		}
+
+		public virtual void Unfocus()
+		{
+			if(Layout.Current.FocusedElement == this)
+			{
+				Layout.Current.FocusedElement = null;
+			}
+		}
+	}
+
+	public static class UIElementExtensions
+	{
+		public static T Find<T>(this UIElement root, string tag = null, string id = null, params string[] classes)
+			where T : UIElement
+		{
+			if(root is T t)
+			{
+				bool isTagNullOrFound = tag == null || string.Equals(root.Tag, tag, StringComparison.OrdinalIgnoreCase);
+				bool isIDNullOrFound = tag == null || string.Equals(root.Tag, tag, StringComparison.OrdinalIgnoreCase);
+				bool hasClass = true; //root.Classes.Any(n => classes.Contains(n));
+
+				if(isTagNullOrFound && isIDNullOrFound && hasClass)
+				{
+					return t;
+				}
+			}
+
+			if(root is ListUIElement listElement)
+			{
+				foreach(var child in listElement.Children)
+				{
+					var result = child.Find<T>(tag, id, classes);
+
+					if(result != null)
+					{
+						return result;
+					}
+				}
+			}
+			else if(root is UIElementWrapper wrapper)
+			{
+				wrapper.Child.Find<T>(tag, id, classes);
+			}
+
+			return null;
+		}
+
+		public static IEnumerable<T> FindAll<T>(this UIElement root, string? tag = null, string? id = null, string? @class = null)
+			where T : UIElement
+		{
+			if(root is T t)
+			{
+				if((tag == null || string.Equals(root.Tag, tag, StringComparison.OrdinalIgnoreCase)) &&
+					(id == null || string.Equals(root.ID.ToString(), id, StringComparison.OrdinalIgnoreCase)) &&
+					(@class == null))// || root.Classes.Contains(@class)))
+				{
+					yield return t;
+				}
+			}
+
+			if(root is ListUIElement listElement)
+			{
+				foreach(var child in listElement.Children)
+				{
+					foreach(var match in child.FindAll<T>(tag, id, @class))
+						yield return match;
+				}
+			}
 		}
 	}
 }

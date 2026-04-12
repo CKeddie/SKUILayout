@@ -41,8 +41,11 @@ namespace UILayout
 
 	public partial class Layout
 	{
-		public static Layout Current { get; protected set; }
+		public float ReferenceDPI { get; internal set; } = 96f;
+		public float UIScale { get; internal set; } = 1.0f;
 
+		public static Layout Current { get; protected set; }
+		public UIElement FocusedElement { get; set; } = null;
 		public bool UseEmbeddedResources { get; set; } = true;
 
 		public UIFont DefaultFont { get; set; }
@@ -100,6 +103,7 @@ namespace UILayout
 				return (dragObject != null);
 			}
 		}
+
 
 		List<UIElement> popupStack = new List<UIElement>();
 
@@ -461,7 +465,7 @@ namespace UILayout
 
 			TextBox textBox = new TextBox(256)
 			{
-				TextColor = textColor,
+				FillColor = textColor,
 				BackgroundColor = textBackgroundColor,
 				HorizontalAlignment = EHorizontalAlignment.Stretch
 			};

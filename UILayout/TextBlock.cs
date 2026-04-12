@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using System;
+using System.Numerics;
+using System.Text;
 
 namespace UILayout
 {
@@ -44,22 +46,87 @@ namespace UILayout
 		public UIColor FillColor;
 		public UIColor StrokeColor;
 		public float StrokeThickness;
+		public RectF ContentBounds;
+		public RectF LayoutBounds;
+		public Vector2 Origin;
 	}
 
 	public abstract class TextElement : UIElement
 	{
 		public string Text { get; set; } = string.Empty;
 		public UIFont TextFont { get; set; }
-		public int FontSize { get; set; } = 64;
-
-		public UIColor TextColor { get; set; } = UIColor.White;
-		public UIColor OutlineColor { get; set; } = UIColor.Black;
-		public float OutlineThickness { get; set; } = 1.0f;
+		public int FontSize { get; set; } = 32;
+		public UIColor FillColor { get; set; } = UIColor.White;
+		public UIColor StrokeColor { get; set; } = UIColor.Black;
+		public float StrokeThickness { get; set; } = 1.0f;
+		public bool FitTextToParent { get; set; } = false;
+		public bool Blinking { get; set; } = false;
+		public HTextAlignment HTextAlignment { get; set; } = HTextAlignment.Left;
+		public VTextAlignment VTextAlignment { get; set; } = VTextAlignment.Top;
+		protected float RenderScale(float renderPointSize) => TextFont.IsMSDF
+			? TextFont.MSDFFont.PointsToScale(renderPointSize, Layout.Current.ReferenceDPI, Layout.Current.UIScale)
+			: renderPointSize;
 		public TextElement()
 		{
 			Text = string.Empty;
 			TextFont = Layout.Current.DefaultFont;
-			TextColor = Layout.Current.DefaultForegroundColor;
+			FillColor = Layout.Current.DefaultForegroundColor;
+		}
+
+		protected override void GetContentSize(out float width, out float height)
+		{
+			if(FitTextToParent || string.IsNullOrEmpty(Text))
+			{
+				width = 0;
+				height = 0;
+				return;
+			}
+			float sizePx = RenderScale(FontSize);
+			TextFont.MeasureString(Text, sizePx, out width, out height);
+		}
+
+		protected float ComputeRenderSize(float measuredWidth, float measuredHeight)
+		{
+			if(!FitTextToParent || measuredWidth <= 0 || measuredHeight <= 0)
+				return FontSize;
+
+			float boundsW = ContentBounds.Width;
+			float boundsH = ContentBounds.Height;
+
+			if(boundsW <= 0 || boundsH <= 0)
+				return FontSize;
+
+			float scaleX = boundsW / measuredWidth;
+			float scaleY = boundsH / measuredHeight;
+			return FontSize * Math.Min(scaleX, scaleY);
+		}
+		protected override void DrawContents()
+		{
+			base.DrawContents();
+
+			float sizePx = RenderScale(FontSize);
+			TextFont.MeasureString(Text, sizePx, out float textW, out float textH);
+
+			if(FitTextToParent && textW > 0 && textH > 0
+				&& ContentBounds.Width > 0 && ContentBounds.Height > 0)
+			{
+				float scaleX = ContentBounds.Width  / textW;
+				float scaleY = ContentBounds.Height / textH;
+				sizePx *= Math.Min(scaleX, scaleY);
+
+				TextFont.MeasureString(Text, sizePx, out textW, out textH);
+			}
+
+			Layout.Current.GraphicsContext.DrawText(Text, TextFont, ContentBounds.X, ContentBounds.Y, new TextParams()
+			{
+				FillColor = FillColor,
+				StrokeColor = StrokeColor,
+				StrokeThickness = StrokeThickness,
+				TextSize = sizePx,
+				ContentBounds = ContentBounds,
+				LayoutBounds = LayoutBounds,
+				Origin = Alignment.GetOrigin(VTextAlignment, HTextAlignment)
+			});
 		}
 	}
 
@@ -76,88 +143,5 @@ namespace UILayout
 			Text = text;
 		}
 
-		protected override void GetContentSize(out float width, out float height)
-		{
-			if(string.IsNullOrEmpty(Text))
-			{
-				width = 0;
-				height = 0;
-			}
-			else
-			{
-				float textWidth = 0;
-				float textHeight = 0;
-
-				TextFont.MeasureString(Text, FontSize, out textWidth, out textHeight);
-
-				width = textWidth;
-				height = textHeight;
-			}
-		}
-
-		protected override void DrawContents()
-		{
-			base.DrawContents();
-
-			if(Text == null)
-				return;
-
-			Layout.Current.GraphicsContext.DrawText(Text, TextFont, ContentBounds.X, ContentBounds.Y, new TextParams()
-			{
-				FillColor = TextColor,
-				StrokeColor = OutlineColor,
-				StrokeThickness = OutlineThickness,
-				TextSize = FontSize,
-			});
-		}
-	}
-
-	public class StringBuilderTextBlock : TextElement
-	{
-		public StringBuilder StringBuilder { get; set; }
-
-		public StringBuilderTextBlock()
-			: base()
-		{
-			StringBuilder = new StringBuilder();
-		}
-
-		public StringBuilderTextBlock(string text)
-			: this()
-		{
-			StringBuilder = new StringBuilder(text);
-		}
-
-		protected override void GetContentSize(out float width, out float height)
-		{
-			if(StringBuilder.Length == 0)
-			{
-				width = 0;
-				height = 0;
-			}
-			else
-			{
-				float textWidth = 0;
-				float textHeight = 0;
-
-				TextFont.MeasureString(StringBuilder, out textWidth, out textHeight);
-
-				width = textWidth;
-				height = textHeight;
-			}
-		}
-
-		protected override void DrawContents()
-		{
-			base.DrawContents();
-
-			Layout.Current.GraphicsContext.DrawText(StringBuilder, TextFont, ContentBounds.X, ContentBounds.Y, new TextParams()
-			{
-				FillColor = TextColor,
-				StrokeColor = OutlineColor,
-				StrokeThickness = OutlineThickness,
-				TextSize = FontSize,
-			});
-		}
 	}
 }

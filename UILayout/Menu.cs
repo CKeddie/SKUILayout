@@ -56,7 +56,7 @@ namespace UILayout
 					HorizontalAlignment = EHorizontalAlignment.Stretch,
 					TextBlock = new TextBlock()
 					{
-						TextColor = TextColor,
+						FillColor = TextColor,
 						TextFont = TextFont
 					}
 				};
